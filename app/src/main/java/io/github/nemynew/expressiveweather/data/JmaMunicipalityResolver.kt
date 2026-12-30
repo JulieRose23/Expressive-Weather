@@ -26,7 +26,6 @@ object JmaMunicipalityResolver {
     private var initialized = false
     private val lock = Any()
     private val codeMap = HashMap<String, JmaMunicipality>(2048)
-    private val jisMap = HashMap<String, MutableList<JmaMunicipality>>(2048)
     private val nameMap = HashMap<String, MutableList<JmaMunicipality>>(2048)
     private val allList = ArrayList<JmaMunicipality>(2048)
 
@@ -42,7 +41,6 @@ object JmaMunicipalityResolver {
                 val array = JSONArray(jsonString)
 
                 codeMap.clear()
-                jisMap.clear()
                 nameMap.clear()
                 allList.clear()
 
@@ -54,11 +52,11 @@ object JmaMunicipalityResolver {
                     val officeCode = obj.getString("officeCode")
                     val officeName = obj.optNonNullString("officeName")
                     val prefName = obj.optNonNullString("prefName")
-                    val jisCode = if (code.length >= 6) code.substring(0, 6) else code
 
                     val item = JmaMunicipality(
                         code = code,
-                        jisCode = jisCode,
+                        // L'asset ne contient pas le code JIS : ne pas le dériver du code JMA.
+                        jisCode = "",
                         name = name,
                         kana = kana,
                         officeCode = officeCode,
@@ -66,9 +64,6 @@ object JmaMunicipalityResolver {
                         prefName = prefName
                     )
                     codeMap[code] = item
-                    if (jisCode.length == 6) {
-                        jisMap.getOrPut(jisCode) { mutableListOf() }.add(item)
-                    }
                     nameMap.getOrPut(name) { mutableListOf() }.add(item)
                     allList.add(item)
                 }
@@ -82,7 +77,7 @@ object JmaMunicipalityResolver {
 
     fun findByCode(code: String): JmaMunicipality? {
         synchronized(lock) {
-            return codeMap[code] ?: jisMap[code]?.firstOrNull()
+            return codeMap[code]
         }
     }
 

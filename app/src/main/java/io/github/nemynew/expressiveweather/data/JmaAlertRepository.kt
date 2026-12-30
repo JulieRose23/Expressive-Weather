@@ -186,7 +186,7 @@ object JmaAlertRepository {
                     }
                 }
             }
-            // 完全一致がない場合のみ JIS 6桁または5桁+自治体名一致で探索
+            // 完全一致がない場合のみ5桁+自治体名一致で探索（JMAコードとJISコードは混同しない）
             if (!foundMunicipality) {
                 val fallbackAreas = mutableListOf<JSONObject>()
                 for (i in 0 until areaTypes.length()) {
@@ -196,9 +196,8 @@ object JmaAlertRepository {
                         val area = areas.optJSONObject(j) ?: continue
                         val areaCode = area.optNonNullString("code")
                         val areaName = area.optNonNullString("name")
-                        if ((municipality.jisCode.isNotBlank() && areaCode == municipality.jisCode) ||
-                            (municipality.code.length >= 5 && areaCode.startsWith(municipality.code.take(5)) &&
-                                (areaName.isBlank() || areaName.contains(municipality.name) || municipality.name.contains(areaName)))
+                        if (municipality.code.length >= 5 && areaCode.startsWith(municipality.code.take(5)) &&
+                            (areaName.isBlank() || areaName.contains(municipality.name) || municipality.name.contains(areaName))
                         ) {
                             fallbackAreas.add(area)
                         }
@@ -213,16 +212,17 @@ object JmaAlertRepository {
                         (areaName.contains(municipality.name) || municipality.name.contains(areaName))
                 }
                 val candidates = namedMatches.ifEmpty { fallbackAreas }
-                if (candidates.isNotEmpty() && (candidates.size == 1 || municipality.jisCode.isBlank())) {
+                val mergeChildAreas = candidates.all {
+                    isChildAreaOf(it.optNonNullString("code"), municipality.code)
+                }
+                if (candidates.isNotEmpty() && (candidates.size == 1 || mergeChildAreas)) {
                     foundMunicipality = true
                     // 親として再構成された自治体は、子エリアの警報を全市域の情報として結合する。
                     candidates.forEach { area ->
                         extractWarningsInto(area, activeWarnings, clearedWarnings, activeAttentions)
                     }
-                } else if (candidates.size > 1) {
-                    // 曖昧なまま一次細分区域へフォールバックしない
-                    foundMunicipality = true
                 }
+                // 通常の自治体で候補が複数の場合は結合せず、一次細分区域のフォールバックを試行する。
             }
         }
 
@@ -263,19 +263,10 @@ object JmaAlertRepository {
         // ==========================================
         // 4大キキクル（大雨・土砂・浸水・洪水）個別警戒レベル判定
         // ==========================================
-        val allowMultipleAreas = municipality.jisCode.isBlank()
-        val landslideTs = extractTimeSeriesMaxRiskLevel(
-            warningJson, municipality.code, listOf("土砂"), allowMultipleAreas
-        )
-        val inundationTs = extractTimeSeriesMaxRiskLevel(
-            warningJson, municipality.code, listOf("浸水"), allowMultipleAreas
-        )
-        val floodTs = extractTimeSeriesMaxRiskLevel(
-            warningJson, municipality.code, listOf("洪水"), allowMultipleAreas
-        )
-        val rainTs = extractTimeSeriesMaxRiskLevel(
-            warningJson, municipality.code, listOf("雨", "大雨"), allowMultipleAreas
-        )
+        val landslideTs = extractTimeSeriesMaxRiskLevel(warningJson, municipality.code, listOf("土砂"))
+        val inundationTs = extractTimeSeriesMaxRiskLevel(warningJson, municipality.code, listOf("浸水"))
+        val floodTs = extractTimeSeriesMaxRiskLevel(warningJson, municipality.code, listOf("洪水"))
+        val rainTs = extractTimeSeriesMaxRiskLevel(warningJson, municipality.code, listOf("雨", "大雨"))
 
         return evaluateParsedWarnings(
             municipality = municipality,
@@ -563,6 +554,10 @@ object JmaAlertRepository {
         )
     }
 
+    private fun isChildAreaOf(areaCode: String, parentCode: String): Boolean =
+        areaCode.length == 7 && areaCode.last() != '0' &&
+            areaCode.take(5) + "00" == parentCode
+
     private fun extractWarningsInto(
         areaObj: JSONObject,
         activeDestination: MutableList<MunicipalityWarningItem>,
@@ -612,8 +607,7 @@ object JmaAlertRepository {
     fun extractTimeSeriesMaxRiskLevel(
         warningJson: JSONObject?,
         municipalityCode: String,
-        riskTypeKeywords: List<String>,
-        allowMultipleAreas: Boolean = false
+        riskTypeKeywords: List<String>
     ): AlertLevel {
         if (warningJson == null) return AlertLevel.LEVEL_0
         val timeSeries = warningJson.optJSONArray("timeSeries") ?: return AlertLevel.LEVEL_0
@@ -643,7 +637,8 @@ object JmaAlertRepository {
         } else {
             areasByCode.keys.toList()
         }
-        if (candidateCodes.isEmpty() || (candidateCodes.size != 1 && !allowMultipleAreas)) {
+        val mergeChildAreas = candidateCodes.all { isChildAreaOf(it, municipalityCode) }
+        if (candidateCodes.isEmpty() || (candidateCodes.size != 1 && !mergeChildAreas)) {
             return AlertLevel.LEVEL_0
         }
 

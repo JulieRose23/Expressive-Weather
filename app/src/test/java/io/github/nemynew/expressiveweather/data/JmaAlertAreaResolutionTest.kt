@@ -3,7 +3,6 @@ package io.github.nemynew.expressiveweather.data
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class JmaAlertAreaResolutionTest {
@@ -14,7 +13,8 @@ class JmaAlertAreaResolutionTest {
         officeCode: String
     ): JmaMunicipality = JmaMunicipality(
         code = code,
-        jisCode = if (code.length >= 6) code.take(6) else code,
+        // L'asset ne fournit pas de code JIS réel.
+        jisCode = "",
         name = name,
         kana = name,
         officeCode = officeCode,
@@ -22,28 +22,50 @@ class JmaAlertAreaResolutionTest {
         prefName = "長野県"
     )
 
-    private fun warningJson(vararg areas: Pair<String, List<Pair<String, String>>>): JSONObject {
-        val areaArray = JSONArray()
-        for ((code, warnings) in areas) {
-            val warningArray = JSONArray()
-            for ((warningCode, status) in warnings) {
-                warningArray.put(
-                    JSONObject()
-                        .put("code", warningCode)
-                        .put("status", status)
-                )
-            }
-            areaArray.put(
+    private fun area(
+        code: String,
+        warnings: List<Pair<String, String>>
+    ): JSONObject {
+        val warningArray = JSONArray()
+        for ((warningCode, status) in warnings) {
+            warningArray.put(
                 JSONObject()
-                    .put("code", code)
-                    .put("warnings", warningArray)
+                    .put("code", warningCode)
+                    .put("status", status)
             )
         }
-        return JSONObject().put(
-            "areaTypes",
-            JSONArray().put(JSONObject().put("areas", areaArray))
-        )
+        return JSONObject()
+            .put("code", code)
+            .put("warnings", warningArray)
     }
+
+    private fun areaArray(
+        vararg areas: Pair<String, List<Pair<String, String>>>
+    ): JSONArray {
+        val result = JSONArray()
+        for ((code, warnings) in areas) {
+            result.put(area(code, warnings))
+        }
+        return result
+    }
+
+    private fun warningJson(
+        vararg areas: Pair<String, List<Pair<String, String>>>
+    ): JSONObject = JSONObject().put(
+        "areaTypes",
+        JSONArray().put(JSONObject().put("areas", areaArray(*areas)))
+    )
+
+    private fun warningJsonWithPrimary(
+        primaryCode: String,
+        primaryWarnings: List<Pair<String, String>>,
+        vararg areas: Pair<String, List<Pair<String, String>>>
+    ): JSONObject = JSONObject().put(
+        "areaTypes",
+        JSONArray()
+            .put(JSONObject().put("areas", JSONArray().put(area(primaryCode, primaryWarnings))))
+            .put(JSONObject().put("areas", areaArray(*areas)))
+    )
 
     private fun riskJson(vararg areas: Pair<String, String>): JSONObject {
         val areaArray = JSONArray()
@@ -124,21 +146,8 @@ class JmaAlertAreaResolutionTest {
     }
 
     @Test
-    fun evaluateAlert_ambiguousFallbackDoesNotMergeDifferentWarnings() {
+    fun evaluateAlert_parentCombinesChildWarnings() {
         val municipality = municipality("2020200", "松本市", "200000")
-        val json = warningJson(
-            "2020201" to listOf("03" to "発表"),
-            "2020202" to listOf("04" to "発表")
-        )
-
-        val result = JmaAlertRepository.evaluateAlert(json, municipality)
-
-        assertTrue(result.activeWarnings.isEmpty())
-    }
-
-    @Test
-    fun evaluateAlert_syntheticParentCombinesChildWarnings() {
-        val municipality = municipality("2020200", "松本市", "200000").copy(jisCode = "")
         val json = warningJson(
             "2020201" to listOf("03" to "発表"),
             "2020202" to listOf("04" to "発表")
@@ -150,14 +159,29 @@ class JmaAlertAreaResolutionTest {
     }
 
     @Test
-    fun riskLevel_ambiguousAreasDoNotMergeAndExactAreaWins() {
+    fun evaluateAlert_ambiguousOrdinaryMunicipalityUsesOfficeFallback() {
+        val municipality = municipality("2020203", "松本市", "200000")
+        val json = warningJsonWithPrimary(
+            "200000",
+            listOf("14" to "発表"),
+            "2020201" to listOf("03" to "発表"),
+            "2020202" to listOf("04" to "発表")
+        )
+
+        val result = JmaAlertRepository.evaluateAlert(json, municipality)
+
+        assertEquals(listOf("14"), result.activeWarnings.map { it.code })
+    }
+
+    @Test
+    fun riskLevel_parentAggregatesChildrenAndExactAreaWins() {
         val json = riskJson(
             "2020201" to "40",
             "2020202" to "10"
         )
 
         assertEquals(
-            AlertLevel.LEVEL_0,
+            AlertLevel.LEVEL_5,
             JmaAlertRepository.extractTimeSeriesMaxRiskLevel(json, "2020200", listOf("雨"))
         )
         assertEquals(
@@ -165,10 +189,8 @@ class JmaAlertAreaResolutionTest {
             JmaAlertRepository.extractTimeSeriesMaxRiskLevel(json, "2020201", listOf("雨"))
         )
         assertEquals(
-            AlertLevel.LEVEL_5,
-            JmaAlertRepository.extractTimeSeriesMaxRiskLevel(
-                json, "2020200", listOf("雨"), allowMultipleAreas = true
-            )
+            AlertLevel.LEVEL_0,
+            JmaAlertRepository.extractTimeSeriesMaxRiskLevel(json, "2020203", listOf("雨"))
         )
     }
 }
