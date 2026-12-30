@@ -110,31 +110,65 @@ object JmaMunicipalityResolver {
                 return exactMatches[0]
             }
 
-            var bestMatch: JmaMunicipality? = null
-            var maxLen = 0
-            var bestMatchedPref = false
-
             if (cleanName.length >= 2) {
-            for (item in allList) {
-                if (cleanName.contains(item.name) || item.name.contains(cleanName)) {
-                    val matchesPref = (sanitizedAdmin.isBlank() || item.prefName.contains(sanitizedAdmin) || sanitizedAdmin.contains(item.prefName) || cleanName.contains(item.prefName)) &&
-                        (officeCode.isBlank() || item.officeCode == officeCode)
-                    if (matchesPref) {
-                        if (!bestMatchedPref || item.name.length > maxLen) {
-                            bestMatchedPref = true
-                            maxLen = item.name.length
-                            bestMatch = item
-                        }
-                    } else if (!bestMatchedPref && item.name.length > maxLen) {
-                        maxLen = item.name.length
-                        bestMatch = item
-                    }
+                val nameMatches = allList.filter { item ->
+                    cleanName.contains(item.name) || item.name.contains(cleanName)
                 }
-            }
+                val preferredMatches = nameMatches.filter { item ->
+                    (sanitizedAdmin.isBlank() || item.prefName.contains(sanitizedAdmin) ||
+                        sanitizedAdmin.contains(item.prefName) || cleanName.contains(item.prefName)) &&
+                        (officeCode.isBlank() || item.officeCode == officeCode)
+                }
+                return selectFuzzyMatch(cleanName, preferredMatches.ifEmpty { nameMatches })
             }
 
-            return bestMatch
+            return null
         }
+    }
+
+    /**
+     * Sélectionne une correspondance floue sans choisir arbitrairement un secteur.
+     * Les codes JMA se terminant par un chiffre non nul désignent des secteurs d'une
+     * commune parente (par exemple 1410011/1410012 -> 1410000).
+     */
+    internal fun selectFuzzyMatch(
+        requestedName: String,
+        candidates: List<JmaMunicipality>
+    ): JmaMunicipality? {
+        if (candidates.isEmpty()) return null
+
+        val parentCodes = candidates.mapNotNull { parentCode(it.code) }.toSet()
+        if (candidates.size > 1 && parentCodes.size == 1 &&
+            candidates.all { parentCode(it.code) != null }
+        ) {
+            val first = candidates.first()
+            val parentName = commonPrefix(candidates.map { it.name }).ifBlank { requestedName }
+            return first.copy(
+                code = parentCodes.single(),
+                // Le code JIS n'est pas présent dans l'asset : ne pas inventer de correspondance.
+                jisCode = "",
+                name = parentName,
+                kana = parentName
+            )
+        }
+
+        return candidates.maxByOrNull { it.name.length }
+    }
+
+    private fun parentCode(code: String): String? =
+        if (code.length == 7 && code.last() != '0') code.take(5) + "00" else null
+
+    private fun commonPrefix(values: List<String>): String {
+        if (values.isEmpty()) return ""
+        var prefix = values.first()
+        for (value in values.drop(1)) {
+            var length = 0
+            while (length < prefix.length && length < value.length && prefix[length] == value[length]) {
+                length++
+            }
+            prefix = prefix.take(length)
+        }
+        return prefix
     }
 
     fun resolveFromLocation(
