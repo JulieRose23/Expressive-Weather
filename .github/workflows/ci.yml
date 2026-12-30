@@ -28,7 +28,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Run unit tests (play & github debug)
-        run: ./gradlew testPlayDebugUnitTest testGithubDebugUnitTest --stacktrace
+        run: ./gradlew testPlayDebugUnitTest testGithubDebugUnitTest --stacktrace --console=plain
 
       - name: Run Android Lint (play debug)
         run: ./gradlew lintPlayDebug --stacktrace
