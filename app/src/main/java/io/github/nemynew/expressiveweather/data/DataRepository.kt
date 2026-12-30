@@ -1434,7 +1434,8 @@ class WeatherRepository(
                 lon = lon
             )
             if (photonResults.isNotEmpty()) {
-                return@withContext photonResults
+                val combinedResults = CitySearchEngine.searchLocalMaster(trimmed, language) + photonResults
+                return@withContext CitySearchEngine.rankAndDeduplicate(trimmed, combinedResults, language)
             }
             CitySearchEngine.search(trimmed, language, context)
         } catch (e: CancellationException) {

@@ -841,7 +841,7 @@ object CitySearchEngine {
     /**
      * 重複排除 & ランキング処理
      */
-    private fun rankAndDeduplicate(
+    internal fun rankAndDeduplicate(
         query: String,
         cities: List<City>,
         language: AppLanguage
@@ -862,14 +862,38 @@ object CitySearchEngine {
             }
         }
 
+        val lower = trimmed.lowercase(Locale.ROOT)
+        val kata = hiraToKata(trimmed)
+
         // スコアリング順でソート
         return uniqueMap.values.sortedWith(
             compareByDescending<City> { city ->
                 val primaryName = city.localizedName(language)
                 val jaName = city.name
                 val enName = city.nameEn
+                val masterCity = MASTER_CITIES.firstOrNull { master ->
+                    LocationKeyNormalizer.normalize(master.latitude, master.longitude) ==
+                        LocationKeyNormalizer.normalize(city.latitude, city.longitude)
+                }
+                val masterBaseName = masterCity?.nameJa
+                    ?.removeSuffix("市")?.removeSuffix("都")?.removeSuffix("府")
+                    ?.removeSuffix("区")?.removeSuffix("県")
+                val masterExactMatch = masterCity != null && (
+                    masterCity.nameJa.equals(trimmed, ignoreCase = true) ||
+                        masterCity.nameEn.equals(trimmed, ignoreCase = true) ||
+                        (masterBaseName != null && masterBaseName.equals(trimmed, ignoreCase = true)) ||
+                        masterCity.aliases.any { alias ->
+                            alias.equals(trimmed, ignoreCase = true) ||
+                                alias.equals(lower, ignoreCase = true) ||
+                                alias.equals(kata, ignoreCase = true)
+                        }
+                    )
 
                 when {
+                    // 主要都市辞書の別名完全一致は、同名の小字より優先する。
+                    // 例: 「旭川」では北海道の旭川市を、沖縄県名護市の字「旭川」より上位にする。
+                    masterExactMatch -> 1100
+
                     // 完全一致
                     primaryName.equals(trimmed, ignoreCase = true) ||
                             jaName.equals(trimmed, ignoreCase = true) ||

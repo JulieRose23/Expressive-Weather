@@ -1,6 +1,7 @@
 package io.github.nemynew.expressiveweather
 
 import io.github.nemynew.expressiveweather.data.AppLanguage
+import io.github.nemynew.expressiveweather.data.City
 import io.github.nemynew.expressiveweather.data.CitySearchEngine
 import io.github.nemynew.expressiveweather.data.localizedName
 import kotlinx.coroutines.runBlocking
@@ -98,5 +99,27 @@ class CitySearchEngineTest {
         assertFalse("Results for ニューヨーク should not be empty", resultsNY.isEmpty())
         assertEquals("ニューヨーク", resultsNY.first().name)
         assertEquals("New York", resultsNY.first().nameEn)
+    }
+
+    @Test
+    fun testSearch_AsahikawaPrefersMajorCityOverSameNameLocality() {
+        val sameNameLocality = City(
+            id = "geo_nago_asahikawa",
+            name = "旭川",
+            nameEn = "Asahikawa",
+            country = "日本 沖縄県",
+            latitude = 26.6205,
+            longitude = 127.95343
+        )
+        val majorCities = CitySearchEngine.searchLocalMaster("旭川", AppLanguage.JAPANESE)
+
+        val results = CitySearchEngine.rankAndDeduplicate(
+            "旭川",
+            listOf(sameNameLocality) + majorCities,
+            AppLanguage.JAPANESE
+        )
+
+        assertEquals("旭川市", results.first().name)
+        assertEquals("日本 北海道", results.first().country)
     }
 }
