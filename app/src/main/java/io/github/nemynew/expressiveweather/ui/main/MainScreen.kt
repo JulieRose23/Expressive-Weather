@@ -64,7 +64,6 @@ import io.github.nemynew.expressiveweather.ui.radar.RadarTileHttpClient
 import io.github.nemynew.expressiveweather.theme.ThemeMode
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
@@ -343,6 +342,8 @@ fun MainScreen(
 
             val backgroundHazeState = remember { HazeState() }
             val toolbarHazeState = remember { HazeState() }
+            val tabletScrollState = rememberScrollState()
+            val phoneScrollState = rememberScrollState()
 
             BoxWithConstraints(
                 modifier = modifier.fillMaxSize()
@@ -380,17 +381,17 @@ fun MainScreen(
                         )
                     }
 
-                    val hasCrispAtmosphere = condition.isPrecipitating
-
+                    // アニメーションする canvas にフルスクリーンブラーを適用しない。
+                    // 以下の静的な光拡散レイヤーで柔らかさを維持する。
                     WeatherAtmosphereCanvas(
                         condition = condition,
                         atmosphere = atmosphere,
                         tiltState = tiltState,
                         windSpeedKmH = liveWeatherData?.windSpeedKmH ?: 0.0,
                         precipitationMm = liveWeatherData?.precipitationMm ?: 0.0,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .then(if (hasCrispAtmosphere) Modifier else Modifier.blur(26.dp))
+                        animationEnabled = !tabletScrollState.isScrollInProgress &&
+                            !phoneScrollState.isScrollInProgress,
+                        modifier = Modifier.fillMaxSize()
                     )
 
                     // Frosted glass diffusion & Day/Night dimming layer
@@ -642,7 +643,6 @@ fun MainScreen(
                         ) {
                             if (liveWeatherData != null) {
                                 val weather = liveWeatherData!!
-                                val tabletScrollState = rememberScrollState()
                                 val pullToRefreshState = rememberPullToRefreshState()
                                 val pullThresholdCrossed by remember {
                                     derivedStateOf { pullToRefreshState.distanceFraction >= 1f }
@@ -1036,7 +1036,7 @@ fun MainScreen(
                     // Mobile Phone Layout
                     if (liveWeatherData != null) {
                     val weather = liveWeatherData!!
-                    val scrollState = rememberScrollState()
+                    val scrollState = phoneScrollState
                     val hazeState = remember { HazeState() }
                     val density = LocalDensity.current
                     val pullToRefreshState = rememberPullToRefreshState()
