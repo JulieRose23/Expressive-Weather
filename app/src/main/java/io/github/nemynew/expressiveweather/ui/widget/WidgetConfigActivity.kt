@@ -1326,7 +1326,7 @@ private fun WidgetCompactLivePreviewCard(
             glassOpacity = glassOpacity
         )
     }
-    val compactHiLo = if (model.hasData) model.highLowText.substringBefore("・").trim() else model.highLowText
+    val compactHiLo = formatCompactHighLow(model.highLowText)
 
     Box(
         modifier = Modifier

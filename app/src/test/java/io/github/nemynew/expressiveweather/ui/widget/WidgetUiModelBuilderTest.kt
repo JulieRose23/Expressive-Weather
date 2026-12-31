@@ -205,6 +205,13 @@ class WidgetUiModelBuilderTest {
     }
 
     @Test
+    fun formatCompactHighLow_preservesNegativeTwoDigitTemperatures() {
+        assertEquals("-10°/-5°", formatCompactHighLow("↑-10° ↓-5°"))
+        assertEquals("25°/14°", formatCompactHighLow("↑25° ↓14°"))
+        assertEquals("--°/--°", formatCompactHighLow("--° / --°"))
+    }
+
+    @Test
     fun build_populatesAlertBannerWhenWarningsAreActiveAndNullOtherwise() {
         val cfg = WidgetConfig(appWidgetId = 12, showAlertsAndNowcast = true)
 

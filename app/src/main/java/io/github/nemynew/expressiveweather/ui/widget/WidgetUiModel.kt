@@ -45,6 +45,14 @@ data class WidgetAlertBanner(
     val minutelyPrecipPoints: List<Double> = emptyList()
 )
 
+internal fun formatCompactHighLow(highLowText: String): String {
+    return highLowText
+        .replace("↑", "")
+        .replace("↓", "/")
+        .replace(" / ", "/")
+        .replace(" ", "")
+}
+
 data class WidgetUiModel(
     val targetCity: City?,
     val isCurrentLocation: Boolean,

@@ -836,7 +836,7 @@ object WeatherWidgetUpdater {
                         softShadow = softShadow
                     )
                 )
-                val compactHiLo = if (model.hasData) model.highLowText.substringBefore("・").trim() else model.highLowText
+                val compactHiLo = formatCompactHighLow(model.highLowText)
                 views.setImageViewBitmap(
                     R.id.widget_high_low,
                     WidgetCanvasRenderer.renderGoogleSansTextBitmap(
@@ -845,7 +845,7 @@ object WeatherWidgetUpdater {
                         textSizeSp = 13f,
                         colorArgb = secondaryTextColor,
                         fontWeight = 500,
-                        maxWidthDp = 64f,
+                        maxWidthDp = 72f,
                         densityDpi = DisplayMetrics.DENSITY_XHIGH,
                         softShadow = softShadow
                     )
