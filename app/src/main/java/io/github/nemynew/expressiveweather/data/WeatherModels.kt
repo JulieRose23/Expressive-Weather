@@ -3,6 +3,8 @@ package io.github.nemynew.expressiveweather.data
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.Calendar
+import java.util.SimpleTimeZone
 import kotlin.math.roundToInt
 
 @Serializable
@@ -617,6 +619,61 @@ data class WeatherData(
     val utcOffsetSeconds: Int? = null,
     val yesterdayWeather: YesterdayWeatherSummary? = null
 )
+
+/**
+ * Calcule le jour/nuit à partir de l'heure locale de la ville et des horaires
+ * de lever/coucher du soleil déjà présents dans les données météo.
+ *
+ * Les horaires Open-Meteo sont locaux à la ville ; utcOffsetSeconds permet de
+ * convertir l'instant UTC sans dépendre du fuseau du téléphone.
+ */
+fun WeatherData.resolveLiveIsDay(nowMillis: Long = System.currentTimeMillis()): Boolean =
+    resolveIsDayForSunSchedule(
+        sunrise = sunSchedule.sunrise,
+        sunset = sunSchedule.sunset,
+        utcOffsetSeconds = utcOffsetSeconds,
+        nowMillis = nowMillis,
+        fallback = isDay
+    )
+
+fun resolveIsDayForSunSchedule(
+    sunrise: String,
+    sunset: String,
+    utcOffsetSeconds: Int?,
+    nowMillis: Long,
+    fallback: Boolean
+): Boolean {
+    if (utcOffsetSeconds == null) return fallback
+    val sunriseMinutes = parseSunScheduleMinutes(sunrise) ?: return fallback
+    val sunsetMinutes = parseSunScheduleMinutes(sunset) ?: return fallback
+    if (sunriseMinutes == sunsetMinutes) return fallback
+
+    val cityCalendar = Calendar.getInstance(SimpleTimeZone(utcOffsetSeconds * 1000, "CityTZ"))
+    cityCalendar.timeInMillis = nowMillis
+    val localMinutes = cityCalendar.get(Calendar.HOUR_OF_DAY) * 60 +
+        cityCalendar.get(Calendar.MINUTE)
+
+    return if (sunriseMinutes < sunsetMinutes) {
+        localMinutes in sunriseMinutes until sunsetMinutes
+    } else {
+        // Horaire traversant minuit (cas polaires ou fuseaux extrêmes).
+        localMinutes >= sunriseMinutes || localMinutes < sunsetMinutes
+    }
+}
+
+fun WeatherData.withLiveDayNight(nowMillis: Long = System.currentTimeMillis()): WeatherData {
+    val liveIsDay = resolveLiveIsDay(nowMillis)
+    return if (liveIsDay == isDay) this else copy(isDay = liveIsDay)
+}
+
+private fun parseSunScheduleMinutes(value: String): Int? {
+    val parts = value.trim().split(':')
+    if (parts.size < 2) return null
+    val hour = parts[0].toIntOrNull() ?: return null
+    val minute = parts[1].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
+}
 
 @Serializable
 enum class RainStatus {

@@ -54,6 +54,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import io.github.nemynew.expressiveweather.ui.components.BackgroundPreviewPill
 import io.github.nemynew.expressiveweather.ui.components.BackgroundPreviewSettings
 import io.github.nemynew.expressiveweather.ui.screens.SettingsActivity
@@ -147,6 +148,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.text.style.TextOverflow
 import android.os.Build
 import io.github.nemynew.expressiveweather.data.WeatherData
+import io.github.nemynew.expressiveweather.data.withLiveDayNight
 import io.github.nemynew.expressiveweather.data.GlobalAlertItem
 import io.github.nemynew.expressiveweather.ui.screens.AlertDetailActivity
 import io.github.nemynew.expressiveweather.ui.screens.AlertDetailDataHolder
@@ -266,6 +268,13 @@ fun MainScreen(
 
     val uiState by viewModel.uiState.collectAsState()
 
+    LaunchedEffect(viewModel) {
+        while (true) {
+            viewModel.updateLiveDayNight()
+            delay(30_000)
+        }
+    }
+
     // 選択中都市のリージョンに応じたレーダー配信元のみ事前接続（不要な他リージョンへの接続を防止）
     LaunchedEffect(uiState.selectedCity.id, uiState.selectedCity.latitude, uiState.selectedCity.longitude) {
         val city = uiState.selectedCity
@@ -297,11 +306,12 @@ fun MainScreen(
             previewIsDay = isD
         }
     }
+    val liveWeatherData = uiState.weatherData?.withLiveDayNight()
     val isSystemDark = isSystemInDarkTheme()
     val weatherIsDay = if (previewCondition != null) {
-        previewIsDay ?: uiState.weatherData?.isDay
+        previewIsDay ?: liveWeatherData?.isDay
     } else {
-        uiState.weatherData?.isDay
+        liveWeatherData?.isDay
     }
     val isDay = weatherIsDay ?: !isSystemDark
     val isDark = ThemeMode.resolveIsDark(
@@ -309,7 +319,7 @@ fun MainScreen(
         isDay = isDay,
         isSystemDark = isSystemDark
     )
-    val condition = previewCondition ?: uiState.weatherData?.condition ?: WeatherCondition.CLEAR
+    val condition = previewCondition ?: liveWeatherData?.condition ?: WeatherCondition.CLEAR
 
     ExpressiveWeatherTheme(
         darkTheme = isDark,
@@ -376,8 +386,8 @@ fun MainScreen(
                         condition = condition,
                         atmosphere = atmosphere,
                         tiltState = tiltState,
-                        windSpeedKmH = uiState.weatherData?.windSpeedKmH ?: 0.0,
-                        precipitationMm = uiState.weatherData?.precipitationMm ?: 0.0,
+                        windSpeedKmH = liveWeatherData?.windSpeedKmH ?: 0.0,
+                        precipitationMm = liveWeatherData?.precipitationMm ?: 0.0,
                         modifier = Modifier
                             .fillMaxSize()
                             .then(if (hasCrispAtmosphere) Modifier else Modifier.blur(26.dp))
@@ -412,9 +422,9 @@ fun MainScreen(
                 }
 
                 val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-                val activeWeatherSignatureKey = remember(previewCondition, uiState.weatherData?.city?.id, uiState.weatherData?.condition) {
+                val activeWeatherSignatureKey = remember(previewCondition, liveWeatherData?.city?.id, liveWeatherData?.condition) {
                     previewCondition?.let { "preview:${it.name}" }
-                        ?: uiState.weatherData?.let { "${it.city.id}:${it.condition.name}" }
+                        ?: liveWeatherData?.let { "${it.city.id}:${it.condition.name}" }
                 }
                 var lastPlayedSignatureKey by remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(activeWeatherSignatureKey, lifecycleOwner) {
@@ -488,7 +498,7 @@ fun MainScreen(
                 }
 
                 val openSettingsSection: (String) -> Unit = { section ->
-                    SettingsDataHolder.weatherData = uiState.weatherData
+                    SettingsDataHolder.weatherData = liveWeatherData
                     SettingsDataHolder.language = uiState.language
                     SettingsDataHolder.initialSection = section
                     val intent = Intent(context, SettingsActivity::class.java).apply {
@@ -630,8 +640,8 @@ fun MainScreen(
                                 .fillMaxHeight(),
                             contentAlignment = Alignment.TopCenter
                         ) {
-                            if (uiState.weatherData != null) {
-                                val weather = uiState.weatherData!!
+                            if (liveWeatherData != null) {
+                                val weather = liveWeatherData!!
                                 val tabletScrollState = rememberScrollState()
                                 val pullToRefreshState = rememberPullToRefreshState()
                                 val pullThresholdCrossed by remember {
@@ -1024,8 +1034,8 @@ fun MainScreen(
                 }
             } else {
                     // Mobile Phone Layout
-                    if (uiState.weatherData != null) {
-                    val weather = uiState.weatherData!!
+                    if (liveWeatherData != null) {
+                    val weather = liveWeatherData!!
                     val scrollState = rememberScrollState()
                     val hazeState = remember { HazeState() }
                     val density = LocalDensity.current
@@ -1376,8 +1386,8 @@ fun MainScreen(
                         condition = condition,
                         isDark = isDark,
                         tiltState = tiltState,
-                        windSpeedKmH = uiState.weatherData?.windSpeedKmH ?: 0.0,
-                        precipitationMm = uiState.weatherData?.precipitationMm ?: 0.0,
+                        windSpeedKmH = liveWeatherData?.windSpeedKmH ?: 0.0,
+                        precipitationMm = liveWeatherData?.precipitationMm ?: 0.0,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -1442,7 +1452,7 @@ fun MainScreen(
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
                             .padding(horizontal = 16.dp)
-                            .padding(bottom = if (uiState.weatherData != null) 88.dp else 16.dp)
+                            .padding(bottom = if (liveWeatherData != null) 88.dp else 16.dp)
                     )
                 }
 
@@ -1483,7 +1493,7 @@ fun MainScreen(
                         backgroundPreviewContent = {
                             BackgroundPreviewSettings(
                                 condition = previewCondition,
-                                isDay = previewIsDay ?: uiState.weatherData?.isDay ?: true,
+                                isDay = previewIsDay ?: liveWeatherData?.isDay ?: true,
                                 onConditionChange = { previewCondition = it },
                                 onDayChange = { previewIsDay = it }
                             )
