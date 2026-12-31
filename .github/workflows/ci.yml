@@ -37,6 +37,15 @@ jobs:
           MAPS_API_KEY: ${{ secrets.MAPS_API_KEY }}
         run: ./gradlew assemblePlayDebug assembleGithubDebug --stacktrace
 
+      - name: Upload debug APKs for transparent widget testing (temporary)
+        uses: actions/upload-artifact@v4
+        with:
+          name: debug-apks-transparent-widget
+          path: |
+            app/build/outputs/apk/play/debug/*.apk
+            app/build/outputs/apk/github/debug/*.apk
+          if-no-files-found: error
+
       - name: Upload Lint reports
         if: always()
         uses: actions/upload-artifact@v4
