@@ -16,6 +16,16 @@ object PhotonGeocodingService {
 
     private const val BASE_URL = "https://photon.komoot.io/api/"
 
+    private val RESIDENTIAL_PLACE_VALUES = setOf(
+        "city", "town", "village", "municipality", "suburb", "quarter",
+        "neighbourhood", "locality", "hamlet", "isolated_dwelling"
+    )
+
+    /** 天気検索に必要な居住地・行政区だけを保持し、河川や駅などの地物を除外する。 */
+    internal fun isResidentialCityFeature(osmKey: String, osmValue: String): Boolean =
+        (osmKey == "place" && osmValue in RESIDENTIAL_PLACE_VALUES) ||
+            (osmKey == "boundary" && osmValue == "administrative")
+
     suspend fun search(
         query: String,
         lang: String = "ja",
@@ -87,9 +97,16 @@ object PhotonGeocodingService {
                     if (!lonVal.isFinite() || !latVal.isFinite()) continue
 
                     val key = LocationKeyNormalizer.normalize(latVal, lonVal)
-                    if (!seenKeys.add(key)) continue
 
                     val properties = feature.optJSONObject("properties") ?: JSONObject()
+                    val osmKey = properties.optNonNullString("osm_key")
+                    val osmValue = properties.optNonNullString("osm_value")
+                    if (osmKey.isNotBlank() && osmValue.isNotBlank() &&
+                        !isResidentialCityFeature(osmKey, osmValue)
+                    ) {
+                        continue
+                    }
+                    if (!seenKeys.add(key)) continue
                     val name = properties.optNonNullString("name").ifBlank {
                         properties.optNonNullString("city").ifBlank { query }
                     }

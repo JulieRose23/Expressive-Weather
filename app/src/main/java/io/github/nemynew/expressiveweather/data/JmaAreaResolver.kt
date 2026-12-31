@@ -31,6 +31,8 @@ data class AmedasStation(
  */
 object JmaAreaResolver {
 
+    private const val MAX_NAME_MATCH_DISTANCE_KM = 220.0
+
     val OFFICES = listOf(
         // 北海道 (8管区・地方気象台・測候所)
         // ※「北海道」全域キーワードを札幌に置くと道内他都市（旭川・函館・釧路等）の country="日本 北海道" を誤爆上書きするため置かない
@@ -489,12 +491,19 @@ object JmaAreaResolver {
 
         val matchedOffice = findBestOfficeMatch(cityName.trim()) ?: findBestOfficeMatch(country.trim())
 
-        // 2. 文字列で未特定の場合、座標から最近傍の予報区オフィスを特定
-        val selectedOffice = matchedOffice ?: OFFICES.minByOrNull { office ->
-            val dLat = office.lat - latitude
-            val dLon = office.lon - longitude
-            dLat * dLat + dLon * dLon
-        } ?: OFFICES.first { it.code == "130000" }
+        // 2. 地名が遠すぎる場合は、座標から最近傍の予報区オフィスを特定
+        // 同名の小字が別の都道府県にある場合でも、北海道などの予報区と結び付けないようにする。
+        val hasUsableCoordinates = latitude.isFinite() && longitude.isFinite() &&
+            latitude in -90.0..90.0 && longitude in -180.0..180.0 &&
+            (latitude != 0.0 || longitude != 0.0)
+        val nearestOffice = if (hasUsableCoordinates) {
+            OFFICES.minByOrNull { office -> distanceKm(latitude, longitude, office.lat, office.lon) }
+        } else {
+            null
+        }
+        val selectedOffice = matchedOffice?.takeIf { office ->
+            !hasUsableCoordinates || distanceKm(latitude, longitude, office.lat, office.lon) <= MAX_NAME_MATCH_DISTANCE_KM
+        } ?: nearestOffice ?: OFFICES.first { it.code == "130000" }
 
         // 3. 最寄りのアメダス観測所を特定（321地点の空間近傍探索）
         val nearestStation = STATIONS.minByOrNull { st ->
@@ -509,5 +518,19 @@ object JmaAreaResolver {
             stationCode = nearestStation.code,
             stationName = nearestStation.name
         )
+    }
+
+    /** 大円距離（km）。地名マッチングの妥当性を座標と照合するために使用する。 */
+    internal fun distanceKm(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val earthRadiusKm = 6371.0
+        val lat1Rad = Math.toRadians(lat1)
+        val lat2Rad = Math.toRadians(lat2)
+        val deltaLat = Math.toRadians(lat2 - lat1)
+        val deltaLon = Math.toRadians(lon2 - lon1)
+        val sinLat = kotlin.math.sin(deltaLat / 2.0)
+        val sinLon = kotlin.math.sin(deltaLon / 2.0)
+        val a = sinLat * sinLat +
+            kotlin.math.cos(lat1Rad) * kotlin.math.cos(lat2Rad) * sinLon * sinLon
+        return 2.0 * earthRadiusKm * kotlin.math.asin(kotlin.math.sqrt(a.coerceIn(0.0, 1.0)))
     }
 }

@@ -77,6 +77,18 @@ class JmaMultiDayAndTempAccuracyTest {
     }
 
     @Test
+    fun jmaAreaResolver_distantSameNameDoesNotUseHokkaidoForecast() {
+        // 名護市の字「旭川」は北海道の旭川市とは別の場所。
+        // 地名だけで判断せず、座標から沖縄本島地方の予報区を選ぶ。
+        val nagoAsahikawa = JmaAreaResolver.resolve(
+            26.6205, 127.95343, "旭川", "日本 沖縄県"
+        )
+
+        assertEquals("471000", nagoAsahikawa.officeCode)
+        assertNotEquals("012000", nagoAsahikawa.officeCode)
+    }
+
+    @Test
     fun resolveCurrentTempC_fallsBackToOpenMeteoOrForecastInsteadOfBogus20C() {
         // #9: AMeDAS 実測があるときは最優先
         assertEquals(
