@@ -12,7 +12,7 @@ import io.github.nemynew.expressiveweather.data.isAllowedJapanRadarLayer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -28,12 +28,10 @@ class MainScreenViewModelTest {
 
     private var repository = WeatherRepository()
     private lateinit var viewModelStore: ViewModelStore
-    private lateinit var testScheduler: TestCoroutineScheduler
 
     @Before
     fun setUp() {
-        testScheduler = TestCoroutineScheduler()
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        Dispatchers.setMain(StandardTestDispatcher())
         viewModelStore = ViewModelStore()
         MainScreenViewModel.staticGlobalAlertsOverride.value = null
         MainScreenViewModel.staticNowcastOverride.value = null
@@ -224,7 +222,7 @@ class MainScreenViewModelTest {
     fun externalThemeModeChange_isReadFromRepository() {
         val viewModel = createViewModel()
         repository.setThemeMode(io.github.nemynew.expressiveweather.theme.ThemeMode.DARK)
-        testScheduler.runCurrent()
+        (Dispatchers.getMain() as TestDispatcher).scheduler.runCurrent()
 
         assertEquals(
             io.github.nemynew.expressiveweather.theme.ThemeMode.DARK,
