@@ -215,6 +215,17 @@ class MainScreenViewModelTest {
     }
 
     @Test
+    fun externalThemeModeChange_isReadFromRepository() {
+        val viewModel = createViewModel()
+        repository.setThemeMode(io.github.nemynew.expressiveweather.theme.ThemeMode.DARK)
+
+        assertEquals(
+            io.github.nemynew.expressiveweather.theme.ThemeMode.DARK,
+            viewModel.uiState.value.themeMode
+        )
+    }
+
+    @Test
     fun viewModel_themePreset_switchingAndToggling() {
         val viewModel = createViewModel()
         assertEquals(io.github.nemynew.expressiveweather.theme.ThemePreset.WEATHER, viewModel.uiState.value.themePreset)
