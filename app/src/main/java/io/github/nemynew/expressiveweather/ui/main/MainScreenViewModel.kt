@@ -1014,6 +1014,14 @@ class MainScreenViewModel(
         refreshCurrentLocation(forceFresh = true)
     }
 
+    fun updateLiveDayNight(nowMillis: Long = System.currentTimeMillis()) {
+        _uiState.update { current ->
+            val weather = current.weatherData ?: return@update current
+            val liveWeather = weather.withLiveDayNight(nowMillis)
+            if (liveWeather === weather) current else current.copy(weatherData = liveWeather)
+        }
+    }
+
     fun refreshWeather() {
         val currentCity = _uiState.value.selectedCity
         val defaultCity = _uiState.value.defaultCity

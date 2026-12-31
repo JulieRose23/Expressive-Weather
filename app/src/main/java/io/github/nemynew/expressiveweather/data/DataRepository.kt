@@ -749,7 +749,7 @@ class WeatherRepository(
 
     fun getMemoryCachedWeatherOrNull(city: City): WeatherData? {
         val locationKey = LocationKeyNormalizer.normalize(city.latitude, city.longitude)
-        return memoryCache[locationKey]?.copy(city = city)
+        return memoryCache[locationKey]?.copy(city = city)?.withLiveDayNight()
     }
 
     suspend fun getCachedWeatherOrNull(city: City): WeatherData? = withContext(Dispatchers.IO) {
@@ -764,7 +764,7 @@ class WeatherRepository(
             val deserialized = WeatherJsonSerializer.deserialize(cachedEntity.weatherDataJson)?.copy(
                 city = city,
                 fetchedAtMillis = cachedEntity.fetchedAt
-            )
+            )?.withLiveDayNight()
             if (deserialized != null) {
                 memoryCache[locationKey] = deserialized
             }
@@ -900,7 +900,7 @@ class WeatherRepository(
 
         val dao = weatherDao
         if (dao == null) {
-            val memCached = memoryCache[locationKey]
+            val memCached = memoryCache[locationKey]?.withLiveDayNight()
             if (memCached != null) {
                 emit(WeatherStreamResult.Success(memCached, isStale = false, isFromCache = true))
             } else {
@@ -1098,7 +1098,7 @@ class WeatherRepository(
             dataSourceName = resolvedSource,
             globalAlerts = filteredAlerts,
             precipitationNowcast = enrichedNowcast ?: weather.precipitationNowcast
-        )
+        ).withLiveDayNight()
     }
 
     /**
@@ -1147,7 +1147,9 @@ class WeatherRepository(
 
         // Room DB に保存
         val nowMillis = System.currentTimeMillis()
-        val sourceFilteredData = filterDisabledGlobalAlerts(freshData, city).copy(fetchedAtMillis = nowMillis)
+        val sourceFilteredData = filterDisabledGlobalAlerts(freshData, city)
+            .copy(fetchedAtMillis = nowMillis)
+            .withLiveDayNight(nowMillis)
         val jsonString = WeatherJsonSerializer.serialize(sourceFilteredData)
         weatherDao?.insertOrUpdate(
             WeatherCacheEntity(
