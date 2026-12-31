@@ -210,7 +210,7 @@ class MainScreenViewModelTest {
     fun externalThemeModeChange_isReadFromRepository() {
         val viewModel = createViewModel()
         repository.setThemeMode(io.github.nemynew.expressiveweather.theme.ThemeMode.DARK)
-        (Dispatchers.getMain() as TestDispatcher).scheduler.runCurrent()
+        (Dispatchers.Main as TestDispatcher).scheduler.runCurrent()
 
         assertEquals(
             io.github.nemynew.expressiveweather.theme.ThemeMode.DARK,
